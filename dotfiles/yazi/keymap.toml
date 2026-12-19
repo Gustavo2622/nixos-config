@@ -1,0 +1,9 @@
+[mgr]
+prepend_keymap = [
+  { on = ["g", "w"], run = "cd ~/work", desc = "Go to ~/work" },
+  { on = ["g", "b"], run = "cd ~/business", desc = "Go to ~/business" },
+  { on = ["g", "p"], run = "cd ~/personal", desc = "Go to ~/personal" },
+  { on = ["g", "g"], run = "cd ~/games", desc = "Go to ~/games" },
+  { on = ["g", "d"], run = "cd ~/data", desc = "Go to ~/data" },
+  { on = ["g", "t"], run = "cd ~/tmp", desc = "Go to ~/tmp" },
+]

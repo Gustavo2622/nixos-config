@@ -1,0 +1,13 @@
+gui:
+  theme:
+    activeBorderColor:
+      - "#82aaff"
+      - bold
+    inactiveBorderColor:
+      - "#2f334d"
+git:
+  pagers:
+    - colorArg: always
+      pager: delta --dark --paging=never --side-by-side
+    # Toggle to AST-aware difftastic on demand with `|` in lazygit
+    - externalDiffCommand: difft --color=always --display=inline

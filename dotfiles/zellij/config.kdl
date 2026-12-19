@@ -1,0 +1,15 @@
+// Minimal Zellij config: locked mode by default so Neovim & WM binds never clash.
+// Press Ctrl+g to unlock and view live keybind hints.
+
+default_mode "locked"
+theme "tokyo-night-moon"
+pane_frames false
+simplified_ui false
+copy_on_select true
+scroll_buffer_size 50000
+
+keybinds {
+  locked {
+    bind "Ctrl g" { SwitchToMode "Normal"; }
+  }
+}

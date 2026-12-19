@@ -1,0 +1,5 @@
+sync_address = "https://atuin.gxdelerue.dedyn.io"
+auto_sync = true
+sync_frequency = "10m"
+search_mode = "fuzzy"
+style = "compact"

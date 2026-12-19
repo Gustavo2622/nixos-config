@@ -1,0 +1,8 @@
+result
+result-*
+.direnv/
+*.qcow2
+*.raw
+*.bck
+.DS_Store
+._*

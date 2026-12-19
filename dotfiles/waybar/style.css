@@ -1,0 +1,33 @@
+* {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 13px;
+  border: none;
+  border-radius: 0;
+}
+
+window#waybar {
+  background: rgba(30, 32, 48, 0.92);
+  color: #c8d3f5;
+  border-bottom: 1px solid #2f334d;
+}
+
+#workspaces button {
+  padding: 0 8px;
+  color: #828bb8;
+}
+
+#workspaces button.active,
+#workspaces button.focused {
+  color: #82aaff;
+  border-bottom: 2px solid #82aaff;
+}
+
+#custom-recording {
+  color: #ff757f;
+  font-weight: bold;
+  padding: 0 8px;
+}
+
+#clock, #cpu, #memory, #wireplumber, #network, #tray {
+  padding: 0 8px;
+}

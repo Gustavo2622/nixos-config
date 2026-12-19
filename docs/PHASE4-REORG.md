@@ -1,0 +1,122 @@
+# Phase 4 Runbook — Data Restore, App Data Reorganization & PQ Key Rotation
+
+Run after Phase 3 first boot + Secure Boot + TPM2 PCR 7 are verified.
+
+---
+
+## Step 1: Restore Data from Encrypted Restic Snapshot
+Pull your encrypted Restic repo from your MacBook over Tailscale (fastest!) or directly from Google Drive (`rclone:gdrive:nixos-migration-restic`):
+
+```bash
+# Example: restore into ~/tmp/restore first (non-destructive staging!)
+mkdir -p ~/tmp/restore
+nix shell nixpkgs#restic --command restic -r /path/to/migration-backup-restic restore latest --target ~/tmp/restore
+```
+
+Map restored files cleanly into your **new 6-folder `$HOME` layout**:
+
+| Source in Restore | New Destination |
+|---|---|
+| `Repos/{easycrypt,formosa-*,Mayo,secsynthesis,secsynthesis.git,Cleene}` | `~/work/repos/` |
+| `Documents/RWC-2026-*.pdf` | `~/work/admin/` |
+| `Documents/Comprovativo*Nov2025*` / `*Dez2025*` | `~/business/2025/` (and create `~/business/2026/`) |
+| `Repos/AoC` | `~/personal/coding/AoC` |
+| `Repos/Notes` | `~/personal/notes/` (Obsidian vault) |
+| `Documents/MuseScore4` + `migration-staging/windows-personal/music/*` | `~/personal/music/` |
+| `Downloads/*.pdf` (`SetsLogicAndComputation.pdf`, `Sonntag.pdf`, `EssaisI.pdf`, etc.) | `~/personal/reading/` |
+| `Documents/FotoAutoRosto.jpg` | `~/personal/admin/` |
+| `migration-staging/windows-personal/screenshots/*` | `~/personal/media/screenshots/` |
+| `migration-staging/windows-saves/*` | `~/games/saves/` |
+| `migration-staging/windows-games-list.md` | `~/games/manifests/` |
+| `.local/share/Anki2/*` | `~/data/anki/` *(already targeted by `ANKI_BASE=$HOME/data/anki`)* |
+| `Zotero/*` | `~/data/zotero/` |
+| `.zotero/*` | `~/.zotero/` |
+| `.ssh/*` (temporarily until Step 4 key rotation) | `~/.ssh/` (`chmod 700 ~/.ssh && chmod 600 ~/.ssh/id_*`) |
+| `.local/share/atuin`, `.config/obsidian`, `.config/syncthing` | Same XDG paths (persisted in `@persist-critical`) |
+
+*(Keep `migration-staging/browsers/bookmarks-brave-cold-archive.html` strictly inside the encrypted Restic archive—do NOT import into Firefox.)*
+
+---
+
+## Step 2: Application Data Reorganization (Anki, Zotero, Obsidian, Browsers, Games)
+
+### A. Anki (`~/data/anki`, currently ~4.7 GB)
+1. Launch `anki` (opens `~/data/anki` automatically via `ANKI_BASE`).
+2. Run **Tools → Check Database** and **Tools → Check Media** to identify & purge unused media files (often reclaims gigabytes).
+3. Review old auto-backups under `~/data/anki/<Profile>/backups/` and tidy deck hierarchy by pursuit (`Work`, `Languages`, `Music`, etc.).
+
+### B. Zotero (`~/data/zotero`, currently ~3.3 GB)
+1. Launch `zotero` → **Settings → Advanced → Files and Folders → Data Directory Location → Custom → `/home/gustavo/data/zotero`**.
+2. Import **Justin Hsu (2017)** — *Probabilistic Couplings for Probabilistic Reasoning* (`arXiv:1710.09951`) directly from `~/tmp/restore/.../migration-staging/zotero-inbox/Hsu2017_Probabilistic_Couplings.pdf`.
+3. Reorganize collections to mirror your `work/` (crypto/PQC/formal verification) vs `personal/` pursuits, merge duplicates via **Duplicate Items**, and clean up orphaned attachments.
+
+### C. Obsidian (`~/personal/notes`)
+1. Open Vault → `/home/gustavo/personal/notes`.
+2. Review the 12 dirty/deleted note files carried over from `Repos/Notes` and commit cleanly locally.
+
+### D. Firefox & Linkding
+1. Open Firefox → **Bookmarks → Manage Bookmarks → Import Bookmarks from HTML** → select `migration-staging/browsers/bookmarks-active.html` (the clean 7-link curated list).
+2. Configure **Multi-Account Containers** (`Work`, `Business`, `Personal`).
+3. Sign into the Bitwarden extension pointed at `https://vault.gxdelerue.dedyn.io`.
+
+### E. Games & DualShock 4
+1. Pair your PS4 DualShock 4 via USB or `blueman-manager` (Bluetooth).
+2. Open **Heroic Games Launcher (Sandboxed)** from `fuzzel`; set default install path to `~/games/library`.
+3. For offline/untrusted single-player games, set Heroic's **Wrapper Command** to `game-sandbox-offline` (`--unshare-net` zero-network isolation).
+
+---
+
+## Step 3: Restore Self-Hosted Service State
+Stop the freshly started empty services, copy restored state into `/persist-critical/var/lib/*`, and restore Postgres:
+
+```bash
+# 1. Restore SQLite / file-backed services (stop -> rsync -> fix ownership -> start)
+for svc in vaultwarden forgejo paperless-web paperless-scheduler paperless-consumer paperless-task-queue linkding uptime-kuma ntfy-sh podman-wallabag; do
+  sudo systemctl stop "$svc" || true
+done
+
+# Copy restored dirs from ~/tmp/restore/.../migration-staging/nixos-services/ to /var/lib/
+# (vaultwarden, forgejo, paperless, linkding, wallabag, cleene, tailscale, private/uptime-kuma, private/ntfy-sh)
+
+# 2. Restore PostgreSQL logical dump
+sudo -u postgres psql -f ~/tmp/restore/.../migration-staging/nixos-services/pg_dumpall.sql
+
+# 3. Rebuild Cleene container on Podman (zero Docker!)
+sudo podman build -t localhost/cleene ~/work/repos/Cleene
+sudo systemctl start podman-cleene
+
+# 4. Restart all services & verify Caddy subdomains
+sudo systemctl restart vaultwarden forgejo paperless-web linkding miniflux uptime-kuma ntfy-sh podman-wallabag caddy
+```
+
+Verify Tailscale (`tailscale status` & version check) and confirm `https://vault.gxdelerue.dedyn.io`, `forgejo.`, `papers.`, `links.`, `rss.`, `read.`, `search.`, `ntfy.`, `uptime.`, `atuin.` all serve valid P-384 TLS 1.3 certs.
+
+---
+
+## Step 4: PQ Crypto Rotation & `CRYPTO.md` Audit
+1. **Replace classical 256-bit SSH key with P-521 / RSA-4096 (no `ed25519`):**
+   ```bash
+   ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_p521 -C "gustavo@desktop"
+   # Optionally also generate RSA-4096 or provision YubiKey PIV P-384/RSA-4096
+   ```
+   Update GitHub / Forgejo / MacBook `authorized_keys`, configure Git SSH signing in `dotfiles/git/config`, then retire `~/.ssh/id_ed25519`.
+2. **Rotate `sops-nix` keys to PQ-hybrid `age` (`age v1.3.1` `mlkem768x25519`):**
+   ```bash
+   age-keygen -pq -o /tmp/new-host-age.txt      # -> move to /var/lib/sops-nix/key.txt (chmod 600)
+   age-keygen -pq -o /tmp/new-personal-age.txt  # -> store safely on MacBook / offline
+   # Update public recipients in .sops.yaml, then re-encrypt:
+   sops updatekeys secrets/server.yaml secrets/secrets.yaml
+   ```
+   *(Verify `sops` version in nixpkgs supports `age1pq1...` recipients before replacing the old X25519 key; keep old key until `nh os switch` decrypts cleanly!)*
+3. **Verify cryptographic posture against `CRYPTO.md`:**
+   - `ssh -vv localhost` → confirm `mlkem768x25519-sha256` KEX + `ecdsa-sha2-nistp521` host key.
+   - `openssl s_client -connect vault.gxdelerue.dedyn.io:443 -tls1_3` → confirm TLS 1.3, P-384 cert, PQ hybrid group.
+   - `sudo sbctl status && sudo sbctl verify` → confirm Secure Boot active & Limine signed/enrolled.
+
+---
+
+## Step 5: Final End-to-End Verification
+- **Impermanence reboot test:** Create `/tmp-test-file` in `/` (`sudo touch /should-vanish`) and `touch ~/personal/should-survive`, reboot → verify `/should-vanish` is gone (visible only in `old_roots/`), while `~/personal/should-survive` and all services survive.
+- **Compositors & capture:** Test both **Hyprland** and **Niri** from `tuigreet`, `Super+D` (`fuzzel`), `Super+R` (`screen-record region`), and `Super+S` screenshot.
+- **Sandboxes & VFIO:** Test `agent-sandbox --offline ls ~` (must NOT see `~/work` or `~/.ssh`!), `game-sandbox-offline`, `vfio-vm status`, and `nix develop ~/personal/coding/nix-config#latex`.
+- **Clean up:** Delete `~/tmp/restore` once every service and file is verified!

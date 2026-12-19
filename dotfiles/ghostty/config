@@ -1,0 +1,9 @@
+font-family = Maple Mono NF
+font-size = 13
+theme = tokyonight_moon
+background-opacity = 0.94
+window-padding-x = 8
+window-padding-y = 6
+confirm-close-surface = false
+copy-on-select = clipboard
+shell-integration = zsh

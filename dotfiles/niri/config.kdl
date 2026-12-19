@@ -1,0 +1,66 @@
+// Minimal Niri scrollable-tiling config — hot-editable, matches Hyprland muscle memory.
+// Centralized keybinds live in ./binds.kdl.
+
+input {
+  keyboard {
+    xkb {
+      layout "us"
+      options "ctrl:swapcaps"
+    }
+    repeat-delay 300
+    numlock
+  }
+  focus-follows-mouse max-scroll-amount="0%"
+}
+
+layout {
+  gaps 8
+  center-focused-column "never"
+
+  preset-column-widths {
+    proportion 0.33333
+    proportion 0.5
+    proportion 0.66667
+  }
+
+  default-column-width { proportion 0.5; }
+
+  focus-ring {
+    width 2
+    active-color "#82aaff"
+    inactive-color "#2f334d"
+  }
+}
+
+prefer-no-csd
+screenshot-path "~/personal/media/screenshots/%Y-%m-%d_%H-%M-%S.png"
+
+spawn-at-startup "waybar"
+spawn-at-startup "swaync"
+spawn-at-startup "awww-daemon"
+spawn-at-startup "xwayland-satellite"
+spawn-at-startup "sh" "-c" "wl-paste --type text --watch cliphist store"
+spawn-at-startup "sh" "-c" "wl-paste --type image --watch cliphist store"
+
+window-rule {
+  geometry-corner-radius 8
+  clip-to-geometry true
+}
+
+window-rule {
+  match app-id=r#"^(pavucontrol|org\.pulseaudio\.pavucontrol|nm-connection-editor|\.blueman-manager-wrapped)$"#
+  open-floating true
+}
+
+window-rule {
+  match title="^Picture-in-Picture$"
+  open-floating true
+}
+
+window-rule {
+  match app-id=r#"^(gamescope|steam_app_.*)$"#
+  open-fullscreen true
+  variable-refresh-rate true
+}
+
+include "binds.kdl"

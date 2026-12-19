@@ -1,0 +1,69 @@
+// Centralized Niri Keybindings (mirrored with ~/.config/hypr/keybinds.conf)
+binds {
+  // Apps & Launchers
+  Mod+Return { spawn "ghostty"; }
+  Mod+D { spawn "fuzzel"; }
+  Mod+W { spawn "firefox"; }
+  Mod+Y { spawn "ghostty" "-e" "yazi"; }
+  Mod+V { spawn "sh" "-c" "cliphist list | fuzzel --dmenu | cliphist decode | wl-copy"; }
+  Mod+N { spawn "swaync-client" "-t" "-sw"; }
+  Mod+Alt+L { spawn "hyprlock"; }
+
+  // Screenshots & AMD VA-API Screen/Region Recording
+  Mod+S { screenshot; }
+  Mod+Shift+S { screenshot-screen; }
+  Mod+R { spawn "screen-record" "region"; }
+  Mod+Shift+R { spawn "screen-record" "screen"; }
+
+  // Window & Column Management
+  Mod+Q { close-window; }
+  Mod+F { fullscreen-window; }
+  Mod+Shift+F { toggle-window-floating; }
+  Mod+Tab { switch-preset-column-width; }
+  Mod+Shift+E { quit; }
+
+  // Focus (Vi + Arrows)
+  Mod+H { focus-column-left; }
+  Mod+L { focus-column-right; }
+  Mod+K { focus-window-up; }
+  Mod+J { focus-window-down; }
+  Mod+Left { focus-column-left; }
+  Mod+Right { focus-column-right; }
+  Mod+Up { focus-window-up; }
+  Mod+Down { focus-window-down; }
+
+  // Move (Vi + Arrows)
+  Mod+Shift+H { move-column-left; }
+  Mod+Shift+L { move-column-right; }
+  Mod+Shift+K { move-window-up; }
+  Mod+Shift+J { move-window-down; }
+
+  // Workspaces (1-9)
+  Mod+1 { focus-workspace 1; }
+  Mod+2 { focus-workspace 2; }
+  Mod+3 { focus-workspace 3; }
+  Mod+4 { focus-workspace 4; }
+  Mod+5 { focus-workspace 5; }
+  Mod+6 { focus-workspace 6; }
+  Mod+7 { focus-workspace 7; }
+  Mod+8 { focus-workspace 8; }
+  Mod+9 { focus-workspace 9; }
+
+  Mod+Shift+1 { move-column-to-workspace 1; }
+  Mod+Shift+2 { move-column-to-workspace 2; }
+  Mod+Shift+3 { move-column-to-workspace 3; }
+  Mod+Shift+4 { move-column-to-workspace 4; }
+  Mod+Shift+5 { move-column-to-workspace 5; }
+  Mod+Shift+6 { move-column-to-workspace 6; }
+  Mod+Shift+7 { move-column-to-workspace 7; }
+  Mod+Shift+8 { move-column-to-workspace 8; }
+  Mod+Shift+9 { move-column-to-workspace 9; }
+
+  // Media & Brightness
+  XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1.2" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+  XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+  XF86AudioMute allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+  XF86AudioPlay allow-when-locked=true { spawn "playerctl" "play-pause"; }
+  XF86AudioNext allow-when-locked=true { spawn "playerctl" "next"; }
+  XF86AudioPrev allow-when-locked=true { spawn "playerctl" "previous"; }
+}

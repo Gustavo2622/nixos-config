@@ -1,0 +1,38 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 30,
+  "spacing": 8,
+  "modules-left": ["hyprland/workspaces", "niri/workspaces"],
+  "modules-center": ["clock"],
+  "modules-right": ["custom/recording", "cpu", "memory", "wireplumber", "network", "tray"],
+
+  "clock": {
+    "format": "{:%a %b %d  %H:%M}",
+    "tooltip-format": "<tt>{calendar}</tt>"
+  },
+  "custom/recording": {
+    "exec": "if [ -f /tmp/screen-record.pid ] && kill -0 $(cat /tmp/screen-record.pid) 2>/dev/null; then echo '● REC'; fi",
+    "interval": 2,
+    "format": "{}"
+  },
+  "cpu": {
+    "format": "CPU {usage}%"
+  },
+  "memory": {
+    "format": "MEM {percentage}%"
+  },
+  "wireplumber": {
+    "format": "VOL {volume}%",
+    "format-muted": "MUTED",
+    "on-click": "pavucontrol"
+  },
+  "network": {
+    "format-ethernet": "ETH",
+    "format-wifi": "WIFI {signalStrength}%",
+    "format-disconnected": "OFFLINE"
+  },
+  "tray": {
+    "spacing": 8
+  }
+}
