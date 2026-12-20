@@ -12,11 +12,16 @@
    /home/gustavo/migration-staging/run-phase1-backup.sh
    ```
 2. Copy the encrypted Restic mirror (`/home/gustavo/migration-backup-restic`) + `/var/lib/sops-nix/key.txt` + recovery passphrases to your MacBook via Taildrop or `rsync` over Tailscale.
-3. Push this `nix-config` repo to GitHub (the **only** repo pushed to remote) and clone a copy onto your MacBook:
+3. Push this `nix-config` repo to a clean orphan branch (`immutable-v2`) on GitHub (the **only** repo pushed to remote) and clone that branch onto your MacBook:
    ```bash
    cd /home/gustavo/Repos/nix-config
-   # git remote add origin git@github.com:Gustavo2622/nix-config.git
-   git push -u origin main
+   git branch -m main immutable-v2
+   git remote add origin git@github.com:Gustavo2622/nixos-config.git
+   git push -u origin immutable-v2
+   ```
+   On MacBook:
+   ```bash
+   git clone --single-branch -b immutable-v2 git@github.com:Gustavo2622/nixos-config.git ~/Desktop/nix-config
    ```
 4. Unmount the Windows read-only mount cleanly:
    ```bash
@@ -68,10 +73,11 @@ Boot back into your current NixOS one final time.
 ---
 
 ## Step 3: Partition, Encrypt & Format via `disko` (From `kexec` RAM SSH Session)
-1. Clone `nix-config` into `/tmp/nix-config`:
+1. From a **second terminal on your MacBook**, copy `nix-config` straight into RAM (works even if the GitHub repo is private):
    ```bash
-   git clone https://github.com/Gustavo2622/nix-config.git /tmp/nix-config
+   scp -r ~/Desktop/nix-config root@nixos-rescue.local:/tmp/nix-config
    ```
+   *(Or if public: `git clone --single-branch -b immutable-v2 https://github.com/Gustavo2622/nixos-config.git /tmp/nix-config` inside `ssh root@nixos-rescue.local`.)*
 2. Write your **strong LUKS2 recovery passphrase** to `/tmp/luks-secret.key` (no trailing newline!) and record it offline on your MacBook:
    ```bash
    printf '%s' 'YOUR-STRONG-RECOVERY-PASSPHRASE' > /tmp/luks-secret.key
@@ -95,7 +101,7 @@ Boot back into your current NixOS one final time.
    ```bash
    mkdir -p /mnt/persist-critical/var/lib/sops-nix
    # From a second terminal on your MacBook:
-   # scp ~/path/to/key.txt root@nixos-rescue.local:/mnt/persist-critical/var/lib/sops-nix/key.txt
+   # scp ~/Desktop/sops-host-key.txt root@nixos-rescue.local:/mnt/persist-critical/var/lib/sops-nix/key.txt
    chmod 600 /mnt/persist-critical/var/lib/sops-nix/key.txt
    ```
 2. Copy `nix-config` into its final persistent location (for hot-editable `dotfiles/` symlinks):
