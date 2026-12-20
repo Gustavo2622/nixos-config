@@ -1,6 +1,7 @@
 # Declarative disk layout for /dev/nvme0n1 (4 TB NVMe) via disko.
-# Single-OS encrypted NixOS: 1 GB FAT32 ESP + LUKS2 (AES-256-XTS, Argon2id, SHA-512)
-# hosting two-tier Btrfs impermanence (@root, @root-blank, @nix, @persist-critical, @persist-bulk, @swap).
+# Single-OS encrypted NixOS: 2 GB FAT32 ESP (hosts Limine + built-in RAM rescue image) +
+# LUKS2 (AES-256-XTS, Argon2id, SHA-512) hosting two-tier Btrfs impermanence
+# (@root, @root-blank, @nix, @persist-critical, @persist-bulk, @swap).
 {
   disko.devices = {
     disk.nvme0 = {
@@ -10,7 +11,7 @@
         type = "gpt";
         partitions = {
           ESP = {
-            size = "1G";
+            size = "2G";
             type = "EF00";
             content = {
               type = "filesystem";

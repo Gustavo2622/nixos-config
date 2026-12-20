@@ -1,6 +1,8 @@
-# Phase 3 Runbook — Clean Encrypted NixOS Install (Desktop NVMe)
+# Phase 3 Runbook — Clean Single-Pass Encrypted NixOS Install via `kexec` (No USB Required)
 
 > **Before wiping `/dev/nvme0n1`:** Make sure **Phase 1 backup** (`~/migration-staging/run-phase1-backup.sh`) has completed cleanly, **both** Restic repos (local MacBook mirror + Google Drive) passed `restic check`, and your recovery keys (`RESTIC_PASSWORD`, `/var/lib/sops-nix/key.txt`, `~/.ssh`) are safely on your MacBook.
+>
+> **Note:** Leave the **Wacom Cintiq 16** unplugged during install — we calibrate and verify its output mapping in Phase 4 after the first reboot.
 
 ---
 
@@ -9,11 +11,10 @@
    ```bash
    /home/gustavo/migration-staging/run-phase1-backup.sh
    ```
-2. Copy the encrypted Restic mirror + `/var/lib/sops-nix/key.txt` + recovery passwords to your MacBook via Taildrop or `rsync` over Tailscale.
+2. Copy the encrypted Restic mirror (`/home/gustavo/migration-backup-restic`) + `/var/lib/sops-nix/key.txt` + recovery passphrases to your MacBook via Taildrop or `rsync` over Tailscale.
 3. Push this `nix-config` repo to GitHub (the **only** repo pushed to remote) and clone a copy onto your MacBook:
    ```bash
    cd /home/gustavo/Repos/nix-config
-   # Set your GitHub remote, e.g.:
    # git remote add origin git@github.com:Gustavo2622/nix-config.git
    git push -u origin main
    ```
@@ -21,56 +22,83 @@
    ```bash
    sudo umount /tmp/win-ro
    ```
-5. Flash a current `nixos-unstable` minimal (or graphical) live ISO to a USB drive.
+5. Record your desktop's wired LAN IP (`ip -4 addr show eno1`) and build our self-contained **`kexec` RAM installer** directly from this flake into `/tmp/kexec-installer`:
+   ```bash
+   cd /home/gustavo/Repos/nix-config
+   nix build .#nixosConfigurations.rescue.config.system.build.kexecTree -o /tmp/kexec-installer
+   ```
+   *(Already includes your SSH public keys, `disko`, `btrfs-progs`, `cryptsetup`, `efibootmgr`, `sbctl`, `git`, `restic`, and wired Ethernet DHCP + mDNS.)*
 
 ---
 
 ## Step 1: BIOS Preparation (ASUS ROG Crosshair X870E Hero)
-Reboot into UEFI/BIOS and verify:
+Reboot once into UEFI/BIOS (before running `kexec`) and verify:
 - **TSME (Transparent Secure Memory Encryption):** Enabled (hardware DDR5 RAM encryption).
 - **AMD fTPM 2.0:** Enabled.
 - **AMD IOMMU / SVM:** Enabled (for VFIO + KVM).
 - **Wake-on-LAN (Power On By PCI-E):** Enabled.
-- **Secure Boot:** Clear keys / reset to **Setup Mode** (leave Secure Boot disabled until Step 5 below).
+- **Secure Boot:** Clear keys / reset to **Setup Mode** and leave **Disabled** until Step 5 (`kexec` requires Secure Boot off to load the unsigned RAM installer kernel).
+- **Network Stack / IPv4 PXE Support:** Enabled (cheap insurance — lets your MacBook PXE-boot the desktop over Ethernet if the ESP ever fails).
 
-Boot from the NixOS live USB.
+Boot back into your current NixOS one final time.
 
 ---
 
-## Step 2: Partition, Encrypt & Format via `disko`
-From the live USB root shell (`sudo -i`):
-
-1. Connect to the internet (`nmcli` / Ethernet) and clone `nix-config`:
+## Step 2: `kexec` into RAM Installer & Connect from MacBook
+1. On the desktop (normal terminal), verify `/tmp/kexec-installer` exists (rebuild if `/tmp` cleared on BIOS reboot):
    ```bash
-   nix-shell -p git --run "git clone https://github.com/Gustavo2622/nix-config.git /tmp/nix-config"
+   cd /home/gustavo/Repos/nix-config
+   nix build .#nixosConfigurations.rescue.config.system.build.kexecTree -o /tmp/kexec-installer
+   ```
+2. Trigger `kexec` into RAM (takes ~10 seconds; **do not panic if the desktop monitor stays dark** — `amdgpu` occasionally stays dark after `kexec` while SSH comes up normally):
+   ```bash
+   nix shell nixpkgs#kexec-tools -c sudo /tmp/kexec-installer/kexec-boot
+   ```
+3. From your **MacBook** (on the same wired LAN), connect over SSH:
+   ```bash
+   ssh root@nixos-rescue.local
+   # (or ssh root@<desktop-lan-ip> — the IP is also printed on tty1 if the display is up)
+   ```
+4. Verify `/dev/nvme0n1` is completely unmounted and we are running 100% from RAM:
+   ```bash
+   findmnt /
+   lsblk /dev/nvme0n1
+   ```
+
+---
+
+## Step 3: Partition, Encrypt & Format via `disko` (From `kexec` RAM SSH Session)
+1. Clone `nix-config` into `/tmp/nix-config`:
+   ```bash
+   git clone https://github.com/Gustavo2622/nix-config.git /tmp/nix-config
    ```
 2. Write your **strong LUKS2 recovery passphrase** to `/tmp/luks-secret.key` (no trailing newline!) and record it offline on your MacBook:
    ```bash
    printf '%s' 'YOUR-STRONG-RECOVERY-PASSPHRASE' > /tmp/luks-secret.key
    chmod 600 /tmp/luks-secret.key
    ```
-3. Run `disko` (formats `/dev/nvme0n1`: 1 GB ESP + LUKS2 AES-256-XTS/Argon2id/SHA-512 + Btrfs `@root`, `@root-blank`, `@nix`, `@persist-critical`, `@persist-bulk`, `@swap`):
+3. Run `disko` (formats `/dev/nvme0n1`: **2 GB ESP** + LUKS2 AES-256-XTS/Argon2id/SHA-512 + Btrfs `@root`, `@root-blank`, `@nix`, `@persist-critical`, `@persist-bulk`, `@swap`):
    ```bash
-   nix --experimental-features "nix-command flakes" run github:nix-community/disko -- \
-     --mode destroy,format,mount /tmp/nix-config/hosts/desktop/disko.nix
+   disko --mode destroy,format,mount /tmp/nix-config/hosts/desktop/disko.nix
    ```
 4. Immediately shred the temporary passphrase file and verify mounts + `@root-blank`:
    ```bash
    shred -u /tmp/luks-secret.key
-   findmnt /mnt /mnt/boot /mnt/nix /mnt/persist-critical /mnt/persist-bulk
+   findmnt -R /mnt
    btrfs subvolume list /mnt
    ```
 
 ---
 
-## Step 3: Stage Host Keys, Config Repo & Install NixOS
-1. Copy your backed-up sops host key into `/mnt/persist-critical/var/lib/sops-nix/key.txt` (from MacBook / backup):
+## Step 4: Stage Host Keys, Install NixOS & Run In-RAM Pre-Reboot Gate
+1. Copy your backed-up sops host key from your MacBook into `/mnt/persist-critical/var/lib/sops-nix/key.txt`:
    ```bash
    mkdir -p /mnt/persist-critical/var/lib/sops-nix
-   # scp gdel@<macbook>:.../key.txt /mnt/persist-critical/var/lib/sops-nix/key.txt
+   # From a second terminal on your MacBook:
+   # scp ~/path/to/key.txt root@nixos-rescue.local:/mnt/persist-critical/var/lib/sops-nix/key.txt
    chmod 600 /mnt/persist-critical/var/lib/sops-nix/key.txt
    ```
-2. Clone `nix-config` into its final persistent location (for hot-editable `dotfiles/` symlinks):
+2. Copy `nix-config` into its final persistent location (for hot-editable `dotfiles/` symlinks):
    ```bash
    mkdir -p /mnt/persist-critical/home/gustavo/personal/coding
    cp -a /tmp/nix-config /mnt/persist-critical/home/gustavo/personal/coding/nix-config
@@ -84,19 +112,36 @@ From the live USB root shell (`sudo -i`):
    ```bash
    nixos-enter --root /mnt -c 'passwd gustavo'
    ```
-5. Reboot into your new system (`reboot`), unlocking LUKS2 once with your recovery passphrase.
+5. **CRITICAL — In-RAM Pre-Reboot Verification Gate** (still inside `kexec`; fix anything here before rebooting!):
+   ```bash
+   # Verify Limine EFI binary, config, and built-in RAM Rescue files exist on the 2 GB ESP
+   ls -lh /mnt/boot/efi/limine/BOOTX64.EFI /mnt/boot/limine/limine.conf /mnt/boot/rescue/bzImage /mnt/boot/rescue/initrd
+   # Inspect generated limine.conf (confirm NixOS cachyos, zen, vfio, and NixOS Rescue (RAM) entries)
+   cat /mnt/boot/limine/limine.conf
+   # Verify UEFI NVRAM boot entry points to \efi\limine\BOOTX64.EFI on /dev/nvme0n1p1
+   efibootmgr -v
+   # Verify LUKS2 header & Btrfs @root-blank snapshot
+   cryptsetup luksDump /dev/nvme0n1p2 | head -n 30
+   ```
+   Only once all four checks look clean:
+   ```bash
+   reboot
+   ```
 
 ---
 
-## Step 4: Verify Limine Boot Menu & First Boot
-- Confirm Limine displays:
-  - Top-level default **`cachyos`** generation (`timeout = 10`)
-  - Collapsible **Specialisations** (`zen`, `vfio`) and **Older Generations** submenus
-- Log into Hyprland (or Niri) via `tuigreet` and verify `~/personal/coding/nix-config` and all 6 top-level folders exist (`work`, `business`, `personal`, `games`, `data`, `tmp`).
+## Step 5: Verify First Boot, Limine Menu & SSH Policy
+- At Limine (`timeout = 10`), confirm you see:
+  - Top-level default **`cachyos`** generation
+  - Collapsible **Specialisations** (`zen`, `vfio`) and **Older Generations**
+  - **`NixOS Rescue (RAM)`** permanent zero-USB recovery entry *(SSH-key-only; locked TTY to protect TPM2 PCR 7)*
+- Unlock LUKS2 once with your recovery passphrase and log into Hyprland (or Niri) via `tuigreet`.
+- Verify `~/personal/coding/nix-config` and all 6 top-level folders exist (`work`, `business`, `personal`, `games`, `data`, `tmp`).
+- **MacBook SSH key upgrade:** Because the installed desktop enforces `ecdsa-sha2-nistp521` / `nistp384` / `rsa-sha2-512` (no 256-bit `ed25519`), generate a P-521 key on your MacBook (`ssh-keygen -t ecdsa -b 521`) and add its `.pub` to `~/.ssh/authorized_keys` (and `hosts/rescue/default.nix`) so you can retire the legacy `ed25519` keys.
 
 ---
 
-## Step 5: Generate RSA-4096 UEFI Secure Boot Keys & Enable Limine Secure Boot
+## Step 6: Generate RSA-4096 UEFI Secure Boot Keys & Enable Limine Secure Boot
 Instead of `sbctl`'s RSA-2048 default, generate **RSA-4096** Secure Boot keys:
 
 ```bash
@@ -129,7 +174,7 @@ Now enable Secure Boot in `~/personal/coding/nix-config/hosts/desktop/default.ni
 
 ---
 
-## Step 6: Enroll TPM2 (PCR 7) Auto-Unlock for Seamless Wake-on-LAN
+## Step 7: Enroll TPM2 (PCR 7) Auto-Unlock for Seamless Wake-on-LAN
 Once Secure Boot is active:
 ```bash
 sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 /dev/nvme0n1p2
@@ -138,3 +183,15 @@ sudo cryptsetup luksDump /dev/nvme0n1p2 | grep -A5 Tokens
 Reboot and confirm:
 1. Disk unlocks automatically via AMD fTPM PCR 7 straight to `tuigreet` (zero prompt; Wake-on-LAN ready!).
 2. Your offline recovery passphrase remains intact in LUKS2 keyslot 0 if a BIOS update ever shifts PCR 7.
+
+---
+
+## Emergency Recovery Playbook (Zero USB Needed)
+1. **Broken NixOS generation / LUKS / impermanence:** Pick **`NixOS Rescue (RAM)`** in Limine → read IP on screen (or `nixos-rescue.local`) → `ssh root@nixos-rescue.local` from your MacBook → `cryptsetup open /dev/nvme0n1p2 cryptroot` → repair or `nixos-enter`.
+2. **Broken ESP / Limine won't even load (MacBook PXE fallback):**
+   On your MacBook (same Ethernet LAN), serve our `rescue` netboot image via `pixiecore` (or `nix run nixpkgs#pixiecore`):
+   ```bash
+   # Build on MacBook (or reuse the bzImage/initrd exported from nix-config):
+   # sudo pixiecore boot <bzImage> <initrd> --cmdline "init=<rescue-toplevel>/init loglevel=4"
+   ```
+   Press **F8** on the desktop at POST → select **UEFI: IPv4 Intel I226-V (`eno1`)** → boots the exact same `nixos-rescue` RAM environment over Ethernet.

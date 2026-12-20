@@ -1,4 +1,4 @@
-# Bootloader (Limine + Secure Boot + enrollConfig) & Kernels (CachyOS default + Zen & VFIO fallbacks)
+# Bootloader (Limine + Secure Boot + enrollConfig + RAM Rescue) & Kernels (CachyOS default + Zen & VFIO fallbacks)
 {
   lib,
   pkgs,
@@ -7,6 +7,14 @@
   ...
 }: let
   cachyosKernel = inputs.nix-cachyos-kernel.legacyPackages.${pkgs.stdenv.hostPlatform.system}.linuxPackages-cachyos-latest;
+  rescueCfg = inputs.self.nixosConfigurations.rescue.config;
+  rescueKernel = "${rescueCfg.boot.kernelPackages.kernel}/${rescueCfg.boot.kernelPackages.kernel.target}";
+  rescueInitrd = "${rescueCfg.system.build.netbootRamdisk}/initrd";
+  rescueCmdline = lib.concatStringsSep " " ([
+      "init=${rescueCfg.system.build.toplevel}/init"
+    ]
+    ++ rescueCfg.boot.kernelParams);
+  enableRescue = hostConfig.enableRescue or true;
 in {
   boot = {
     kernelPackages = lib.mkDefault cachyosKernel;
@@ -21,11 +29,29 @@ in {
       limine = {
         enable = true;
         efiSupport = true;
+        enableEditor = false;
         maxGenerations = 5;
         enrollConfig = true;
         secureBoot = {
           enable = hostConfig.enableSecureBoot;
+          # Limine boots protocol:linux kernels directly (not via UEFI LoadImage),
+          # so sbctl does not need to modify rescue/bzImage in place.
+          signAdditionalFiles.skip = lib.optionals enableRescue ["rescue/bzImage"];
         };
+
+        additionalFiles = lib.mkIf enableRescue {
+          "rescue/bzImage" = rescueKernel;
+          "rescue/initrd" = rescueInitrd;
+        };
+
+        extraEntries = lib.mkIf enableRescue ''
+          /NixOS Rescue (RAM)
+              protocol: linux
+              comment: Self-contained RAM-only rescue environment (SSH-key-only)
+              kernel_path: boot():/rescue/bzImage
+              module_path: boot():/rescue/initrd
+              cmdline: ${rescueCmdline}
+        '';
       };
     };
   };
