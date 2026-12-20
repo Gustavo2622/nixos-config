@@ -32,6 +32,43 @@
       notify-send "Recording started ($MODE)" "$FILE"
     '';
   };
+
+  # Toggle Wacom Cintiq 16 display on/off (works on both Hyprland and Niri).
+  # Set connector name once plugged in: `echo HDMI-A-1 > ~/.config/wacom-output`
+  wacomToggle = pkgs.writeShellApplication {
+    name = "wacom-toggle";
+    runtimeInputs = with pkgs; [coreutils libnotify jq];
+    text = ''
+      CFG="$HOME/.config/wacom-output"
+      OUT="''${1:-$( [ -f "$CFG" ] && tr -d '[:space:]' < "$CFG" || echo "HDMI-A-1" )}"
+      STATE="/tmp/wacom-disabled-$OUT"
+
+      if [ -n "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        if [ -f "$STATE" ]; then
+          hyprctl keyword monitor "$OUT,preferred,auto,1" >/dev/null
+          rm -f "$STATE"
+          notify-send "Wacom Cintiq 16" "Enabled display $OUT"
+        else
+          hyprctl keyword monitor "$OUT,disable" >/dev/null
+          touch "$STATE"
+          notify-send "Wacom Cintiq 16" "Disabled display $OUT"
+        fi
+      elif [ -n "''${NIRI_SOCKET:-}" ]; then
+        if [ -f "$STATE" ]; then
+          niri msg output "$OUT" on
+          rm -f "$STATE"
+          notify-send "Wacom Cintiq 16" "Enabled display $OUT"
+        else
+          niri msg output "$OUT" off
+          touch "$STATE"
+          notify-send "Wacom Cintiq 16" "Disabled display $OUT"
+        fi
+      else
+        notify-send "Wacom Cintiq 16" "Unsupported compositor (expected Hyprland or Niri)"
+        exit 1
+      fi
+    '';
+  };
 in {
   # Both compositors available cleanly from the tuigreet session picker
   programs.hyprland = {
@@ -91,6 +128,7 @@ in {
 
   environment.systemPackages = with pkgs; [
     screenRecord
+    wacomToggle
     waybar
     fuzzel
     swaynotificationcenter

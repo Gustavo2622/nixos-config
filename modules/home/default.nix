@@ -71,6 +71,16 @@ in {
       zulip
       bitwarden-desktop
       antigravity-ide
+
+      # Wacom Cintiq 16 test-drive apps (prune unused ones later)
+      rnote
+      xournalpp
+      krita
+      mypaint
+      inkscape
+      ipe
+      pkgsRocm.blender
+      gimp
     ];
   };
 
@@ -126,6 +136,7 @@ in {
       "atuin/config.toml".source = link "atuin/config.toml";
       "starship.toml".source = link "starship/starship.toml";
       "zsh/.zshrc".source = link "zsh/.zshrc";
+      "wacom-output".source = link "wacom-output";
     };
   };
 

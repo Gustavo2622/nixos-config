@@ -64,6 +64,16 @@ Map restored files cleanly into your **new 6-folder `$HOME` layout**:
 2. Open **Heroic Games Launcher (Sandboxed)** from `fuzzel`; set default install path to `~/games/library`.
 3. For offline/untrusted single-player games, set Heroic's **Wrapper Command** to `game-sandbox-offline` (`--unshare-net` zero-network isolation).
 
+### F. Wacom Cintiq 16 (First Plug-In)
+1. Plug in the Cintiq 16 (USB + HDMI/DP) and check its exact connector name:
+   - Hyprland: `hyprctl monitors` (and verify pen detection via `libwacom-list-local-devices`)
+   - Niri: `niri msg outputs`
+2. Lock 1:1 pen-to-display mapping (hot-editable, zero rebuild!):
+   - Uncomment `output = <OUTPUT>` under `input { tablet { ... } }` in `dotfiles/hypr/hyprland.conf`.
+   - Uncomment `map-to-output "<OUTPUT>"` under `input { tablet { ... } }` in `dotfiles/niri/config.kdl`.
+   - Set `<OUTPUT>` in `dotfiles/wacom-output` (symlinked to `~/.config/wacom-output`) for the `Super+Shift+T` display toggle.
+3. Test-drive `rnote`, `xournalpp`, `krita`, `mypaint`, `inkscape`, `ipe`, `blender` (ROCm/HIP), and `gimp`, then remove whichever ones you don't want from `modules/home/default.nix`.
+
 ---
 
 ## Step 3: Restore Self-Hosted Service State

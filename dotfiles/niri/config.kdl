@@ -11,6 +11,12 @@ input {
     numlock
   }
   focus-follows-mouse max-scroll-amount="0%"
+
+  // Wacom Cintiq 16: lock 1:1 pen input to the Cintiq output once plugged in.
+  // Find exact output via `niri msg outputs`, then uncomment and set below:
+  tablet {
+    // map-to-output "HDMI-A-1"
+  }
 }
 
 layout {

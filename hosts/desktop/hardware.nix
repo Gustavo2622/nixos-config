@@ -3,6 +3,7 @@
 {
   config,
   lib,
+  pkgs,
   modulesPath,
   ...
 }: {
@@ -59,5 +60,9 @@
     fstrim.enable = true;
     smartd.enable = true;
     fwupd.enable = true;
+    # Native Linux kernel `wacom` + libwacom database for Wacom Cintiq 16 (Wayland tablet-v2)
+    udev.packages = [pkgs.libwacom];
   };
+
+  environment.systemPackages = [pkgs.libwacom];
 }

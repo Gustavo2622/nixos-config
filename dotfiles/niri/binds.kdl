@@ -14,6 +14,7 @@ binds {
   Mod+Shift+S { screenshot-screen; }
   Mod+R { spawn "screen-record" "region"; }
   Mod+Shift+R { spawn "screen-record" "screen"; }
+  Mod+Shift+T { spawn "wacom-toggle"; }
 
   // Window & Column Management
   Mod+Q { close-window; }
