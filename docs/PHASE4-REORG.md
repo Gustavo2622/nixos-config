@@ -26,6 +26,8 @@ Map restored files cleanly into your **new 6-folder `$HOME` layout**:
 | `Downloads/*.pdf` (`SetsLogicAndComputation.pdf`, `Sonntag.pdf`, `EssaisI.pdf`, etc.) | `~/personal/reading/` |
 | `Documents/FotoAutoRosto.jpg` | `~/personal/admin/` |
 | `migration-staging/windows-personal/screenshots/*` | `~/personal/media/screenshots/` |
+| `migration-staging/windows-personal/game-art/*` | `~/personal/media/game-art/` |
+| `migration-staging/windows-personal/game-osts/*` | `~/personal/media/game-osts/` |
 | `migration-staging/windows-saves/*` | `~/games/saves/` |
 | `migration-staging/windows-games-list.md` | `~/games/manifests/` |
 | `.local/share/Anki2/*` | `~/data/anki/` *(already targeted by `ANKI_BASE=$HOME/data/anki`)* |
@@ -124,12 +126,17 @@ Verify Tailscale (`tailscale status` & version check) and confirm `https://vault
 ---
 
 ## Step 4: PQ Crypto Rotation & `CRYPTO.md` Audit
-1. **Replace classical 256-bit SSH key with P-521 / RSA-4096 (no `ed25519`):**
+1. **Rotate classical 256-bit SSH keys on BOTH Desktop and MacBook to P-521 / RSA-4096 (retiring `ed25519`):**
    ```bash
+   # On Desktop:
    ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_p521 -C "gustavo@desktop"
-   # Optionally also generate RSA-4096 or provision YubiKey PIV P-384/RSA-4096
+   # On MacBook:
+   ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_p521 -C "gustavo@macbook"
+   # (Optionally also generate RSA-4096 or provision YubiKey PIV P-384/RSA-4096)
    ```
-   Update GitHub / Forgejo / MacBook `authorized_keys`, configure Git SSH signing in `dotfiles/git/config`, then retire `~/.ssh/id_ed25519`.
+   - Add the new public keys to **GitHub**, **Forgejo**, desktop `~/.ssh/authorized_keys`, **`hosts/rescue/default.nix`** (`authorizedKeys`), and any other remote servers you access.
+   - Configure Git SSH signing in `dotfiles/git/config` (`user.signingkey = ~/.ssh/id_ecdsa_p521.pub`).
+   - Verify logins work everywhere with the new P-521 keys, then **revoke & remove** the old `ed25519` keys from GitHub, Forgejo, `hosts/rescue/default.nix`, `authorized_keys`, and remote servers.
 2. **Rotate `sops-nix` keys to PQ-hybrid `age` (`age v1.3.1` `mlkem768x25519`):**
    ```bash
    age-keygen -pq -o /tmp/new-host-age.txt      # -> move to /var/lib/sops-nix/key.txt (chmod 600)
