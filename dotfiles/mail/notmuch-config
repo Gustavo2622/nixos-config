@@ -1,0 +1,18 @@
+# Notmuch unified cross-account mail index over ~/data/mail/
+[database]
+path=/home/gustavo/data/mail
+
+[user]
+name=Gustavo Delerue
+primary_email=gxdelerue@proton.me
+other_email=gxdelerue@gmail.com;
+
+[new]
+tags=unread;inbox;
+ignore=.mbsyncstate;.uidvalidity;.mbsyncstate.journal;.mbsyncstate.new;
+
+[search]
+exclude_tags=deleted;spam;
+
+[maildir]
+synchronize_flags=true

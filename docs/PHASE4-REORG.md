@@ -74,6 +74,26 @@ Map restored files cleanly into your **new 6-folder `$HOME` layout**:
    - Set `<OUTPUT>` in `dotfiles/wacom-output` (symlinked to `~/.config/wacom-output`) for the `Super+Shift+T` display toggle.
 3. Test-drive `rnote`, `xournalpp`, `krita`, `mypaint`, `inkscape`, `ipe`, `blender` (ROCm/HIP), and `gimp`, then remove whichever ones you don't want from `modules/home/default.nix`.
 
+### G. Multi-Provider Email Aggregator & 100% Local AI PDF Archiving
+All email & PDF processing stays strictly on your machine (zero cloud AI):
+1. **Proton Mail Bridge:** Run `protonmail-bridge --cli`, sign into `gxdelerue@proton.me`, note the local IMAP/SMTP password (`127.0.0.1:1143` / `1025`), and store it in your keyring (`secret-tool store --label="Proton Bridge" service protonmail-bridge user gxdelerue@proton.me`).
+2. **Unified Local Maildir (`mbsync` + `notmuch` + `aerc` + `Thunderbird`):**
+   - Store App Passwords / IMAP credentials for Gmail, Work, and Academic in `gnome-keyring` via `secret-tool`.
+   - Uncomment the 4 account blocks in `dotfiles/mail/isyncrc`, then run:
+     ```bash
+     mkdir -p ~/data/mail/{proton,gmail,work,academic}
+     mbsync -a && notmuch new
+     ```
+   - Open `Thunderbird` (GUI unified inbox across all 4 accounts) and/or configure `~/.config/aerc/accounts.conf` (`notmuch://~/data/mail`) for blazing-fast TUI search & reading.
+3. **Automatic PDF Attachment Pulling (Paperless-ngx):**
+   - In Paperless-ngx (`https://papers.gxdelerue.dedyn.io` → **Settings → Mail**), add Mail Accounts for Proton (`127.0.0.1:1143`), Gmail, Work, and Academic IMAP.
+   - Add **Mail Rules** to pull PDF attachments (e.g., matching invoices/receipts/faturas/comprovativos or a dedicated `Archive/Invoices` folder) and automatically assign the tag **`paperless-gpt`**.
+4. **100% Local Ollama AI Triage with Manual Review (`paperless-gpt`):**
+   - Pull a local model on your RX 7900 XTX: `ollama pull qwen2.5:14b`.
+   - Generate a Paperless API token in Paperless-ngx → **My Profile → Auth Token**, and add `paperless_gpt_env` (`PAPERLESS_API_TOKEN=<token>`) to `secrets/server.yaml` via `sops`.
+   - In `modules/services/paperless-gpt.nix`, uncomment `environmentFiles` and flip `autoStart = true`, then `nh os switch`.
+   - Visit **`https://papers-ai.gxdelerue.dedyn.io`** to **review, edit, and approve** AI-suggested titles, vendors, dates, and tags (`business/2026`, `work`, `personal`) before anything is written to Paperless-ngx.
+
 ---
 
 ## Step 3: Restore Self-Hosted Service State

@@ -72,6 +72,15 @@ in {
       bitwarden-desktop
       antigravity-ide
 
+      # Multi-provider local email aggregator (Proton Bridge + Gmail + Work + Academic IMAP)
+      protonmail-bridge
+      isync
+      notmuch
+      aerc
+      thunderbird
+      w3m
+      libsecret
+
       # Wacom Cintiq 16 test-drive apps (prune unused ones later)
       rnote
       xournalpp
@@ -137,6 +146,9 @@ in {
       "starship.toml".source = link "starship/starship.toml";
       "zsh/.zshrc".source = link "zsh/.zshrc";
       "wacom-output".source = link "wacom-output";
+      "isyncrc".source = link "mail/isyncrc";
+      "notmuch/default/config".source = link "mail/notmuch-config";
+      "aerc/aerc.conf".source = link "mail/aerc.conf";
     };
   };
 

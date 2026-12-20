@@ -6,6 +6,7 @@ _: {
     ./vaultwarden.nix
     ./forgejo.nix
     ./paperless.nix
+    ./paperless-gpt.nix
     ./linkding.nix
     ./miniflux.nix
     ./wallabag.nix

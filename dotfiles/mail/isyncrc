@@ -1,0 +1,102 @@
+# Multi-provider local Maildir mirror (`mbsync -a`) -> ~/data/mail/{proton,gmail,work,academic}
+# Hot-editable template: uncomment each account block in Phase 4 and keep credentials in
+# Vaultwarden / secret-tool (`PassCmd`) — NEVER commit plaintext passwords to git!
+#
+# Run: `mkdir -p ~/data/mail/{proton,gmail,work,academic} && mbsync -a && notmuch new`
+
+# ── 1. Proton Mail (via local protonmail-bridge on 127.0.0.1:1143) ──
+# IMAPAccount proton
+# Host 127.0.0.1
+# Port 1143
+# User gxdelerue@proton.me
+# PassCmd "secret-tool lookup service protonmail-bridge user gxdelerue@proton.me"
+# TLSType STARTTLS
+# CertificateFile ~/.config/protonmail/bridge-v3/cert.pem
+#
+# IMAPStore proton-remote
+# Account proton
+#
+# MaildirStore proton-local
+# SubFolders Verbatim
+# Path ~/data/mail/proton/
+# Inbox ~/data/mail/proton/Inbox
+#
+# Channel proton
+# Far :proton-remote:
+# Near :proton-local:
+# Patterns *
+# Create Both
+# Expunge Both
+# SyncState *
+
+# ── 2. Gmail (IMAP with Google App Password) ──
+# IMAPAccount gmail
+# Host imap.gmail.com
+# Port 993
+# User gxdelerue@gmail.com
+# PassCmd "secret-tool lookup service gmail-imap user gxdelerue@gmail.com"
+# TLSType IMAPS
+#
+# IMAPStore gmail-remote
+# Account gmail
+#
+# MaildirStore gmail-local
+# SubFolders Verbatim
+# Path ~/data/mail/gmail/
+# Inbox ~/data/mail/gmail/Inbox
+#
+# Channel gmail
+# Far :gmail-remote:
+# Near :gmail-local:
+# Patterns * !"[Gmail]/All Mail"
+# Create Both
+# Expunge Both
+# SyncState *
+
+# ── 3. Work IMAP ──
+# IMAPAccount work
+# Host imap.work-domain.example
+# Port 993
+# User you@work-domain.example
+# PassCmd "secret-tool lookup service work-imap user you@work-domain.example"
+# TLSType IMAPS
+#
+# IMAPStore work-remote
+# Account work
+#
+# MaildirStore work-local
+# SubFolders Verbatim
+# Path ~/data/mail/work/
+# Inbox ~/data/mail/work/Inbox
+#
+# Channel work
+# Far :work-remote:
+# Near :work-local:
+# Patterns *
+# Create Both
+# Expunge Both
+# SyncState *
+
+# ── 4. Academic IMAP ──
+# IMAPAccount academic
+# Host imap.uni-domain.example
+# Port 993
+# User you@uni-domain.example
+# PassCmd "secret-tool lookup service academic-imap user you@uni-domain.example"
+# TLSType IMAPS
+#
+# IMAPStore academic-remote
+# Account academic
+#
+# MaildirStore academic-local
+# SubFolders Verbatim
+# Path ~/data/mail/academic/
+# Inbox ~/data/mail/academic/Inbox
+#
+# Channel academic
+# Far :academic-remote:
+# Near :academic-local:
+# Patterns *
+# Create Both
+# Expunge Both
+# SyncState *
