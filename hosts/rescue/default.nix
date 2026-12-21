@@ -4,6 +4,11 @@
 #   2. Custom `kexec` RAM installer (`nix build .#nixosConfigurations.rescue.config.system.build.kexecTree`)
 #   3. MacBook PXE / netboot fallback (`system.build.netbootIpxeScript`)
 #
+# Supports both wired Ethernet and Wi-Fi (Qualcomm WCN785x Wi-Fi 7 `ath12k` via NetworkManager).
+# Wi-Fi credentials are NEVER stored in git, /nix/store, or /boot — for Wi-Fi kexec,
+# append an ephemeral cpio archive containing `nm-connections/*.nmconnection` to a temp copy
+# of initrd.gz in /tmp before invoking `kexec --load`.
+#
 # Security: root TTY login is LOCKED (no autologin, no password) so a physical attacker
 # cannot use the rescue entry to unseal a TPM2 PCR 7 LUKS volume. Access is SSH-key-only.
 {
@@ -15,7 +20,7 @@
   ...
 }: let
   # Existing desktop + MacBook SSH public keys for Day-1 kexec & emergency recovery.
-  # Add your new P-521 MacBook key here once generated in Phase 3/4, then remove the ed25519 keys.
+  # Add your new P-521 MacBook key here once generated in Phase 4, then remove the ed25519 keys.
   authorizedKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMDhDrgJ6HjeS67Il4c2R2PrRu0sYXb2RhsVSp8fL2Xq gxdelerue@proton.me"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPl8kQY7ycthqmktO6rkl2WDjELUOC1Pdl8K/geoGZsr Gustavo Delerue <gxdelerue@proton.me"
@@ -25,8 +30,21 @@ in {
     "${modulesPath}/installer/netboot/netboot-minimal.nix"
   ];
 
-  # Fast zstd-6 squashfs compression (~2-3s on 9950X3D) while staying compact on the 2 GB ESP
+  # Fast zstd-6 squashfs compression while staying compact on the ESP
   netboot.squashfsCompression = "zstd -Xcompression-level 6";
+
+  # Include only the tiny (~4 MB) network firmware needed for ASUS X870E Hero
+  # (Qualcomm WCN785x Wi-Fi 7 `ath12k` + Realtek 5GbE `rtl_nic`) so initrd stays compact on the ESP.
+  hardware = {
+    enableRedistributableFirmware = lib.mkForce false;
+    firmware = [
+      (pkgs.runCommand "rescue-net-firmware" {} ''
+        mkdir -p $out/lib/firmware/ath12k
+        cp -rL ${pkgs.linux-firmware}/lib/firmware/ath12k/WCN7850 $out/lib/firmware/ath12k/
+        cp -rL ${pkgs.linux-firmware}/lib/firmware/rtl_nic $out/lib/firmware/
+      '')
+    ];
+  };
 
   # Standard cached nixpkgs kernel + drivers for ASUS X870E Hero & QEMU/OVMF test VMs
   boot = {
@@ -36,48 +54,57 @@ in {
       "console=tty0"
       "console=ttyS0,115200n8"
     ];
-    initrd.availableKernelModules = [
-      "nvme"
-      "xhci_pci"
-      "ahci"
-      "usbhid"
-      "usb_storage"
-      "sd_mod"
-      "virtio_pci"
-      "virtio_blk"
-      "virtio_scsi"
-      "virtio_net"
-      "e1000"
-      "igc" # Intel I226-V (eno1 on ASUS ROG Crosshair X870E Hero)
-      "r8169" # Realtek 5GbE (enp13s0)
-      "dm_crypt"
-      "btrfs"
-      "vfat"
-      "nls_cp437"
-      "nls_iso8859-1"
-    ];
+    initrd = {
+      availableKernelModules = [
+        "nvme"
+        "xhci_pci"
+        "ahci"
+        "usbhid"
+        "usb_storage"
+        "sd_mod"
+        "virtio_pci"
+        "virtio_blk"
+        "virtio_scsi"
+        "virtio_net"
+        "e1000"
+        "igc" # Intel I226-V (eno1 on ASUS ROG Crosshair X870E Hero)
+        "r8169" # Realtek 5GbE (enp13s0)
+        "dm_crypt"
+        "btrfs"
+        "vfat"
+        "nls_cp437"
+        "nls_iso8859-1"
+      ];
+
+      # If an ephemeral cpio archive with `nm-connections/*.nmconnection` was concatenated onto
+      # initrd.gz for Wi-Fi kexec, stage those profiles into /sysroot before switch-root.
+      systemd.services.copy-nm-connections = {
+        description = "Copy ephemeral kexec NetworkManager profiles into sysroot";
+        wantedBy = ["initrd.target"];
+        after = ["sysroot.mount"];
+        before = ["initrd-switch-root.target"];
+        unitConfig.DefaultDependencies = "no";
+        serviceConfig.Type = "oneshot";
+        script = ''
+          if [ -d /nm-connections ]; then
+            mkdir -p /sysroot/etc/NetworkManager/system-connections
+            cp -f /nm-connections/*.nmconnection /sysroot/etc/NetworkManager/system-connections/ 2>/dev/null || true
+            chmod 700 /sysroot/etc/NetworkManager/system-connections
+            chmod 600 /sysroot/etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
+          fi
+        '';
+      };
+    };
   };
 
   networking = {
     hostName = "nixos-rescue";
-    useNetworkd = true;
     useDHCP = false;
     firewall.enable = false; # Rescue/installer RAM environment
-  };
-
-  # Auto-configure any wired Ethernet interface via DHCP + IPv4/IPv6 link-local + mDNS
-  systemd.network = {
-    enable = true;
-    wait-online.enable = false;
-    networks."10-lan" = {
-      matchConfig.Name = "en* eth*";
-      networkConfig = {
-        DHCP = "yes";
-        LinkLocalAddressing = "yes";
-        MulticastDNS = "yes";
-        IPv6AcceptRA = "yes";
-      };
-      dhcpV4Config.RouteMetric = 100;
+    networkmanager = {
+      enable = lib.mkForce true;
+      dns = "systemd-resolved";
+      connectionConfig."connection.mdns" = 2; # Advertise nixos-rescue.local on Ethernet & Wi-Fi
     };
   };
 

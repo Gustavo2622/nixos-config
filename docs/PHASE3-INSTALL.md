@@ -49,20 +49,30 @@ Boot back into your current NixOS one final time.
 
 ---
 
-## Step 2: `kexec` into RAM Installer & Connect from MacBook
-1. On the desktop (normal terminal), verify `/tmp/kexec-installer` exists (rebuild if `/tmp` cleared on BIOS reboot):
+## Step 2: `kexec` into RAM Installer & Connect from MacBook (Wi-Fi or Ethernet)
+1. On the desktop (normal terminal), build our self-contained `kexec` RAM installer:
    ```bash
    cd /home/gustavo/Repos/nix-config
-   nix build .#nixosConfigurations.rescue.config.system.build.kexecTree -o /tmp/kexec-installer
+   KEXEC_DIR=$(nix build --no-link --print-out-paths .#nixosConfigurations.rescue.config.system.build.kexecTree)
+   echo "KEXEC_DIR=$KEXEC_DIR"
    ```
-2. Trigger `kexec` into RAM (takes ~10 seconds; **do not panic if the desktop monitor stays dark** — `amdgpu` occasionally stays dark after `kexec` while SSH comes up normally):
+2. **If using Wi-Fi** (no Ethernet cable plugged in), bundle your existing NetworkManager Wi-Fi profile into an **ephemeral `/tmp` cpio overlay** (never stored in git, `/nix/store`, or `/boot`) and trigger `kexec`:
    ```bash
-   nix shell nixpkgs#kexec-tools -c sudo /tmp/kexec-installer/kexec-boot
+   mkdir -p /tmp/wifi-overlay/nm-connections
+   cp /home/gustavo/migration-staging/nixos-services/nm-connections/Vodafone-5BBF5D.nmconnection /tmp/wifi-overlay/nm-connections/
+   chmod 600 /tmp/wifi-overlay/nm-connections/*.nmconnection
+   (cd /tmp/wifi-overlay && find nm-connections | nix shell nixpkgs#cpio -c cpio -o -H newc) > /tmp/wifi.cpio
+   cat /tmp/wifi.cpio "$KEXEC_DIR/initrd.gz" > /tmp/initrd-wifi.gz
+   CMDLINE=$(sed -n 's/.*--command-line "\(.*\)"/\1/p' "$KEXEC_DIR/kexec-boot")
+   sudo nix shell nixpkgs#kexec-tools -c kexec --load "$KEXEC_DIR/bzImage" --initrd=/tmp/initrd-wifi.gz --command-line "$CMDLINE"
+   sudo nix shell nixpkgs#kexec-tools -c kexec -e
    ```
-3. From your **MacBook** (on the same wired LAN), connect over SSH:
+   *(If plugged into wired Ethernet instead, just run: `sudo nix shell nixpkgs#kexec-tools -c "$KEXEC_DIR/kexec-boot"`.)*
+   *(Takes ~10–15s; don't panic if the desktop monitor stays dark — `amdgpu` occasionally stays dark after `kexec` while Wi-Fi + SSH come up normally.)*
+3. From your **MacBook** (on the same Wi-Fi/LAN), connect over SSH:
    ```bash
    ssh root@nixos-rescue.local
-   # (or ssh root@<desktop-lan-ip> — the IP is also printed on tty1 if the display is up)
+   # (or ssh root@192.168.1.71 — check your router or tty1 if DHCP assigned a new IP)
    ```
 4. Verify `/dev/nvme0n1` is completely unmounted and we are running 100% from RAM:
    ```bash
@@ -104,11 +114,14 @@ Boot back into your current NixOS one final time.
    # scp ~/Desktop/sops-host-key.txt root@nixos-rescue.local:/mnt/persist-critical/var/lib/sops-nix/key.txt
    chmod 600 /mnt/persist-critical/var/lib/sops-nix/key.txt
    ```
-2. Copy `nix-config` into its final persistent location (for hot-editable `dotfiles/` symlinks):
+2. Copy `nix-config` and your Wi-Fi profile into their final persistent locations (so hot-editable `dotfiles/` symlinks AND Wi-Fi both work on first boot!):
    ```bash
-   mkdir -p /mnt/persist-critical/home/gustavo/personal/coding
+   mkdir -p /mnt/persist-critical/home/gustavo/personal/coding /mnt/persist-critical/etc/NetworkManager/system-connections
    cp -a /tmp/nix-config /mnt/persist-critical/home/gustavo/personal/coding/nix-config
    chown -R 1000:100 /mnt/persist-critical/home/gustavo
+   cp -f /etc/NetworkManager/system-connections/*.nmconnection /mnt/persist-critical/etc/NetworkManager/system-connections/ 2>/dev/null || true
+   chmod 700 /mnt/persist-critical/etc/NetworkManager/system-connections
+   chmod 600 /mnt/persist-critical/etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
    ```
 3. Run `nixos-install` (with `enableSecureBoot = false` during initial install so activation doesn't wait for `sbctl` keys yet):
    ```bash
