@@ -85,7 +85,7 @@
     };
 
     nixosConfigurations = {
-      # Self-contained RAM-only NixOS Rescue / kexec / PXE installer image
+      # Permanent on-disk RAM-only NixOS Rescue image (locked TTY to protect TPM2 PCR 7; SSH-key-only)
       rescue = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = {
@@ -93,6 +93,23 @@
         };
         modules = [
           ./hosts/rescue
+        ];
+      };
+
+      # Ephemeral interactive kexec installer (NEVER written to /boot):
+      # Auto-logs in as root on the main desktop monitor so you can see boot logs,
+      # debug Wi-Fi (`nmtui`/`nmcli`/`ip a`), or run the entire install right from the desktop.
+      kexec-installer = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+        };
+        modules = [
+          ./hosts/rescue
+          ({lib, ...}: {
+            services.getty.autologinUser = lib.mkForce "root";
+            users.users.root.hashedPassword = lib.mkForce "";
+          })
         ];
       };
 

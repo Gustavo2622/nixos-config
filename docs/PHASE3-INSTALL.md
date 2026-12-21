@@ -49,14 +49,14 @@ Boot back into your current NixOS one final time.
 
 ---
 
-## Step 2: `kexec` into RAM Installer & Connect from MacBook (Wi-Fi or Ethernet)
-1. On the desktop (normal terminal), build our self-contained `kexec` RAM installer:
+## Step 2: `kexec` into RAM Installer (Local Shell on Main Monitor + SSH from MacBook)
+1. On the desktop (normal terminal), build our interactive `kexec-installer` (ephemeral RAM-only; auto-logs in as `root` on your main monitor with `amdgpu` + `ath12k_wifi7`, while keeping the permanent on-disk `/boot/rescue/` entry locked):
    ```bash
    cd /home/gustavo/Repos/nix-config
-   KEXEC_DIR=$(nix build --no-link --print-out-paths .#nixosConfigurations.rescue.config.system.build.kexecTree)
+   KEXEC_DIR=$(nix build --no-link --print-out-paths .#nixosConfigurations.kexec-installer.config.system.build.kexecTree)
    echo "KEXEC_DIR=$KEXEC_DIR"
    ```
-2. **If using Wi-Fi** (no Ethernet cable plugged in), bundle your existing NetworkManager Wi-Fi profile into an **ephemeral `/tmp` cpio overlay** (never stored in git, `/nix/store`, or `/boot`) and trigger `kexec`:
+2. **If using Wi-Fi** (no Ethernet cable plugged in), bundle your existing NetworkManager Wi-Fi profile into an **ephemeral `/tmp` cpio overlay** (never stored in git, `/nix/store`, or `/boot`) and trigger a clean **`systemctl kexec`** (so `amdgpu` resets cleanly and brings up your monitor!):
    ```bash
    mkdir -p /tmp/wifi-overlay/nm-connections
    cp /home/gustavo/migration-staging/nixos-services/nm-connections/Vodafone-5BBF5D.nmconnection /tmp/wifi-overlay/nm-connections/
@@ -65,15 +65,16 @@ Boot back into your current NixOS one final time.
    cat /tmp/wifi.cpio "$KEXEC_DIR/initrd.gz" > /tmp/initrd-wifi.gz
    CMDLINE=$(sed -n 's/.*--command-line "\(.*\)"/\1/p' "$KEXEC_DIR/kexec-boot")
    sudo nix shell nixpkgs#kexec-tools -c kexec --load "$KEXEC_DIR/bzImage" --initrd=/tmp/initrd-wifi.gz --command-line "$CMDLINE"
-   sudo nix shell nixpkgs#kexec-tools -c kexec -e
+   sudo systemctl kexec
    ```
-   *(If plugged into wired Ethernet instead, just run: `sudo nix shell nixpkgs#kexec-tools -c "$KEXEC_DIR/kexec-boot"`.)*
-   *(Takes ~10–15s; don't panic if the desktop monitor stays dark — `amdgpu` occasionally stays dark after `kexec` while Wi-Fi + SSH come up normally.)*
-3. From your **MacBook** (on the same Wi-Fi/LAN), connect over SSH:
-   ```bash
-   ssh root@nixos-rescue.local
-   # (or ssh root@192.168.1.71 — check your router or tty1 if DHCP assigned a new IP)
-   ```
+   *(If plugged into wired Ethernet instead, load with `kexec --load "$KEXEC_DIR/bzImage" --initrd="$KEXEC_DIR/initrd.gz" --command-line "$CMDLINE"` then `sudo systemctl kexec`.)*
+3. On the **main desktop monitor**, you'll see the full boot log and drop straight into a **`root@nixos-rescue`** shell!
+   - Check your IP right on screen: `ip -4 addr` (or connect to Wi-Fi interactively via `nmtui` if needed).
+   - You can run Steps 3–4 **directly on the desktop**, or SSH in from your **MacBook** using the IP shown on screen:
+     ```bash
+     ssh root@<desktop-ip>
+     # (or ssh root@nixos-rescue.local)
+     ```
 4. Verify `/dev/nvme0n1` is completely unmounted and we are running 100% from RAM:
    ```bash
    findmnt /

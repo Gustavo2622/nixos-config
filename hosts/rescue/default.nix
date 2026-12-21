@@ -33,26 +33,29 @@ in {
   # Fast zstd-6 squashfs compression while staying compact on the ESP
   netboot.squashfsCompression = "zstd -Xcompression-level 6";
 
-  # Include only the tiny (~4 MB) network firmware needed for ASUS X870E Hero
-  # (Qualcomm WCN785x Wi-Fi 7 `ath12k` + Realtek 5GbE `rtl_nic`) so initrd stays compact on the ESP.
+  # Include only the compact network + AMD display firmware needed for ASUS X870E Hero
+  # (Qualcomm WCN785x Wi-Fi 7 `ath12k`, Realtek 5GbE `rtl_nic`, and `amdgpu` for RX 7900 XTX / iGPU).
   hardware = {
     enableRedistributableFirmware = lib.mkForce false;
+    amdgpu.initrd.enable = true;
     firmware = [
-      (pkgs.runCommand "rescue-net-firmware" {} ''
+      (pkgs.runCommand "rescue-hw-firmware" {} ''
         mkdir -p $out/lib/firmware/ath12k
         cp -rL ${pkgs.linux-firmware}/lib/firmware/ath12k/WCN7850 $out/lib/firmware/ath12k/
         cp -rL ${pkgs.linux-firmware}/lib/firmware/rtl_nic $out/lib/firmware/
+        cp -rL ${pkgs.linux-firmware}/lib/firmware/amdgpu $out/lib/firmware/
       '')
     ];
   };
 
-  # Standard cached nixpkgs kernel + drivers for ASUS X870E Hero & QEMU/OVMF test VMs
+  # Zen kernel matches the proven 7.x ath12k_wifi7 + RX 7900 XTX stack and is already cached from desktop's zen specialisation
   boot = {
-    kernelPackages = pkgs.linuxPackages;
+    kernelPackages = lib.mkDefault pkgs.linuxPackages_zen;
     supportedFilesystems = lib.mkForce ["btrfs" "vfat" "ext4"];
+    # Put console=tty0 LAST so systemd boot logs & getty always appear on the main monitor
     kernelParams = [
-      "console=tty0"
       "console=ttyS0,115200n8"
+      "console=tty0"
     ];
     initrd = {
       availableKernelModules = [
@@ -126,7 +129,7 @@ in {
 
     # Show IP addresses directly on local monitor (tty1) for easy SSH from MacBook
     getty = {
-      autologinUser = lib.mkForce null;
+      autologinUser = lib.mkOverride 90 null;
       helpLine = ''
         NixOS Rescue / Installer (RAM-only, SSH-key-only)
         IPv4: \4   IPv6: \6   Host: nixos-rescue.local
@@ -159,6 +162,7 @@ in {
     restic
     rsync
     sbctl
+    tailscale
     tmux
     usbutils
     vim
